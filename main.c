@@ -4,12 +4,16 @@
 #include <string.h>
 
 #define DEBUG
-// #define TEST
+
+#ifndef APP_VERSION
+#define APP_VERSION "0.1.0"
+#endif
 
 typedef enum {
   TOKEN_UNKNOWN = 0,
   TOKEN_MAIN_FILE,
   TOKEN_MAIN_FILE_CREATE,
+  TOKEN_HELP,
   TOKEN_FILE,
   TOKEN_FILE_NAME,
   TOKEN_INPUT_MODE,
@@ -40,8 +44,12 @@ typedef enum : uint8_t {
 
 static const command_type_entry_s COMMANDS[] = {
     {"create", TOKEN_MAIN_FILE_CREATE},
+    {"--help", TOKEN_HELP},
+    {"-h", TOKEN_HELP},
     {"--file", TOKEN_FILE},
+    {"-f", TOKEN_FILE},
     {"--input", TOKEN_INPUT_MODE},
+    {"-i", TOKEN_INPUT_MODE},
 };
 static constexpr size_t COMMANDS_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 
@@ -49,6 +57,7 @@ static constexpr size_t COMMANDS_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 static const char *const token_type_e_str[] = {
     [TOKEN_UNKNOWN] = "TOKEN_UNKNOWN",
     [TOKEN_MAIN_FILE] = "TOKEN_MAIN_FILE",
+    [TOKEN_HELP] = "TOKEN_HELP",
     [TOKEN_MAIN_FILE_CREATE] = "TOKEN_MAIN_FILE_CREATE",
     [TOKEN_FILE] = "TOKEN_FILE",
     [TOKEN_FILE_NAME] = "TOKEN_FILE_NAME",
@@ -56,18 +65,26 @@ static const char *const token_type_e_str[] = {
 static constexpr size_t TOKEN_TYPE_E_STR_COUNT = sizeof(token_type_e_str) / sizeof(token_type_e_str[0]);
 #endif
 
-static int token_main_file_index = 0;
+[[maybe_unused]] static int token_main_file_index = 0;
+[[maybe_unused]] static bool input_mode_enable = false;
 
 /* input functions */
-char *input_get_string(char *target, int size);
+[[maybe_unused]] static char *input_get_string(char *target, int size);
+[[maybe_unused]] static inline bool filename_cannot(const char *name);
 
 /* token functions */
-void clear_token(token_s *token, size_t size);
+[[nodiscard("The token must be cleared")]] static bool clear_token(token_s *token, size_t size);
+
+/* debug functions */
+#ifdef DEBUG
+[[maybe_unused]] static void print_debug();
+[[maybe_unused]] static void print_token(const token_s *token, size_t size);
+#endif
 
 /* print functions */
-#ifdef DEBUG
-void print_token(const token_s *token, size_t size);
-#endif
+static void print_usage(FILE *stream, const char *prog_name);
+
+static constexpr int param_limit = 255;
 
 int main(int argc, char *argv[argc + 1]) {
   if (argc < 2) {
@@ -77,11 +94,19 @@ int main(int argc, char *argv[argc + 1]) {
   }
 
   /* create tokens according to argc*/
-  token_s token[argc - 1];
-  size_t token_size = argc - 1;
+  if (argc > param_limit) {
+    printf("You have entered too many parameters; parameter limit: %d\n", param_limit);
+    return EXIT_FAILURE;
+  }
+  token_s token[param_limit];
+  int token_size = param_limit;
 
   /* fill the tokens with zeros */
-  clear_token(token, sizeof(token) / sizeof(token[0]));
+  bool check_clear_token = clear_token(token, sizeof(token) / sizeof(token[0]));
+  if (check_clear_token == false) {
+    printf("token could not be cleared\n");
+    return EXIT_FAILURE;
+  }
 
   /* token parsing section */
   for (int i = 1; i < argc; i++) {
@@ -92,6 +117,11 @@ int main(int argc, char *argv[argc + 1]) {
     /* define the type of token */
     for (size_t j = 0; j < COMMANDS_COUNT; j++) {
       if (strcmp(argv[i], COMMANDS[j].name) == 0) {
+        /* interrupt for help */
+        if (COMMANDS[j].type == TOKEN_HELP) {
+          print_usage(stdout, argv[0]);
+          return EXIT_SUCCESS;
+        }
         /* if the token type is found, break for the next one */
         token[i - 1].type = COMMANDS[j].type;
         break;
@@ -102,9 +132,9 @@ int main(int argc, char *argv[argc + 1]) {
   /* section on interpreting unknown tokens */
   uint8_t token_flags = 0;
 
-  for (size_t i = 0; i < token_size; i++) {
-    /* define the main file name */
-    if (token[i].type == TOKEN_MAIN_FILE_CREATE) {
+  for (int i = 0; i < token_size; i++) {
+    switch (token[i].type) {
+    case TOKEN_MAIN_FILE_CREATE: {
       if (token_flags & SEEN_MAIN_FILE_CREATE) {
         printf("you can create only one file\n");
         return EXIT_FAILURE;
@@ -112,23 +142,38 @@ int main(int argc, char *argv[argc + 1]) {
         token_flags |= SEEN_MAIN_FILE_CREATE;
       }
       if (i + 1 < token_size) {
-        if (token[i + 1].type != TOKEN_UNKNOWN) {
+        const token_s *create_file_token = &token[i + 1];
+        const char *create_file = token[i + 1].data.string_val;
+
+        if (create_file_token->type != TOKEN_UNKNOWN) {
           printf("file name cannot be a parameter\n");
           return EXIT_FAILURE;
         }
-        if (token[i + 1].data.string_val != nullptr) {
+        if (create_file == nullptr || create_file[0] == '\0') {
+          printf("a file name must be entered\n");
+          return EXIT_FAILURE;
+        }
+        if (filename_cannot(create_file) == true) {
+          printf("You have entered an invalid name in the Linux system\n");
+          return EXIT_FAILURE;
+        }
+        if (strlen(create_file) > 255) {
+          printf("The file name length can be at most 255 bytes\n");
+          return EXIT_FAILURE;
+        } else {
           token_main_file_index = (int)(i + 1);
           token[i + 1].type = TOKEN_MAIN_FILE;
           token_flags |= SEEN_MAIN_FILE;
           i++;
           continue;
         }
-      } else {
-        printf("the name of the file to be created must be entered\n");
-        return EXIT_FAILURE;
       }
     }
 
+      /* define the main file name */
+      if (token[i].type == TOKEN_MAIN_FILE_CREATE) {
+      }
+    }
     if (token[i].type == TOKEN_FILE) {
       if (token_flags & SEEN_FILE) {
         printf("The --file parameter cannot be provided more than once\n");
@@ -170,12 +215,26 @@ int main(int argc, char *argv[argc + 1]) {
         return EXIT_FAILURE;
       }
     }
+    if (token[i].type == TOKEN_INPUT_MODE) {
+      if (token_flags & SEEN_INPUT_MODE) {
+        printf("The input mode can be written to at most once\n");
+        return EXIT_FAILURE;
+      } else {
+        token_flags |= SEEN_INPUT_MODE;
+      }
+      input_mode_enable = true;
+    }
+    if (token[i].type == TOKEN_UNKNOWN) {
+      printf("You have entered missing or incorrect parameters\n");
+      return EXIT_FAILURE;
+    }
   }
 
 #ifdef DEBUG
   print_token(token, token_size);
 #endif
 
+#if !defined(DEBUG)
   if (token_flags & SEEN_MAIN_FILE_CREATE) {
     FILE *create_file = fopen(token[token_main_file_index].data.string_val, "w");
     if (create_file == nullptr) {
@@ -185,12 +244,17 @@ int main(int argc, char *argv[argc + 1]) {
 
     fclose(create_file);
   }
+#endif
 
   /* successfully log out */
   return EXIT_SUCCESS;
 }
 
-char *input_get_string(char *target, int size) {
+static char *input_get_string(char *target, int size) {
+  if (target == nullptr || size <= 1) {
+    return nullptr;
+  }
+
   if (fgets(target, size, stdin) != nullptr) {
     /* retrieve data from the buffer and check that it is not a nullptr and check if there's a newline*/
     char *p = strchr(target, '\n');
@@ -206,12 +270,44 @@ char *input_get_string(char *target, int size) {
       *p = '\0';
     }
   }
-  /* return a clean char* */
-  return target;
+  if (target != nullptr) {
+    /* return a clean char* */
+    return target;
+  }
+  return nullptr;
 }
+
+static inline bool filename_cannot(const char *name) {
+  if (name == NULL || name[0] == '\0' || name[0] == '-' || name[0] == ' ') {
+    return true;
+  }
+  if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+    return true;
+  }
+  if (strchr(name, '/') != NULL) {
+    return true;
+  }
+  return false;
+}
+
+static void print_usage(FILE *stream, const char *prog_name) {
+  if (stream == nullptr || prog_name == nullptr) {
+    return;
+  }
+  fprintf(stream,
+          "Usage: %s [OPTIONS]\n\n"
+          "Options:\n"
+          "  -v, --version    Show version info\n"
+          "  -h, --help       Show this help message\n"
+          "  create,          Open file (the next argument must be the filename)\n"
+          "  -f, --file       Copy the contents of the file you want to open from this file\n"
+          "  -i, --input      Add input from the terminal to the contents of the file you opened\n",
+          prog_name);
+}
+
 #ifdef DEBUG
-void print_token(const token_s *token, size_t size) {
-  if (token == nullptr) {
+static void print_token(const token_s *token, size_t size) {
+  if (token == nullptr || size <= 0) {
     return;
   }
   if (TOKEN_TYPE_E_STR_COUNT != TOKEN_TYPE_COUNT) {
@@ -233,11 +329,17 @@ void print_token(const token_s *token, size_t size) {
                                                  : "NULL");
   }
 }
+
+static void print_debug() {}
 #endif
 
-void clear_token(token_s *token, size_t size) {
+static bool clear_token(token_s *token, size_t size) {
+  if (token == nullptr || size <= 0) {
+    return false;
+  }
   memset(token, 0, sizeof(token_s) * size);
   for (size_t i = 0; i < size; i++) {
     token[i].type = TOKEN_UNKNOWN;
   }
+  return true;
 }
