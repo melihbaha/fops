@@ -33,3 +33,19 @@ Requires **CMake** and a **C23-capable GCC** toolchain on Linux.
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
+```
+
+For development builds with debug token table output:
+
+```bash
+cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug
+```
+
+## Usage
+
+```bash
+./build/melih-tools --help
+./build/melih-tools --version
+./build/melih-tools create output.txt
+```
