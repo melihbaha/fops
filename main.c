@@ -62,7 +62,7 @@ static const char *const token_type_e_str[] = {[TOKEN_UNKNOWN] = "TOKEN_UNKNOWN"
                                                [TOKEN_FILE_NAME] = "TOKEN_FILE_NAME",
                                                [TOKEN_INPUT_MODE] = "TOKEN_INPUT_MODE"};
 static constexpr size_t TOKEN_TYPE_E_STR_COUNT = sizeof(token_type_e_str) / sizeof(token_type_e_str[0]);
-static_assert(COMMANDS_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must have string names for debug");
+static_assert(TOKEN_TYPE_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must have string names for debug");
 #endif
 
 [[maybe_unused]] static int token_main_file_index = 0;
