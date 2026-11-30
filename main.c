@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,7 +134,7 @@ int main(const int argc, char *argv[]) {
     for (int i = 0; i < token_size; i++) {
         switch (token[i].type) {
             case TOKEN_MAIN_FILE_CREATE: {
-                if (token_flags & SEEN_MAIN_FILE_CREATE) {
+                if ((token_flags & SEEN_MAIN_FILE_CREATE) != 0) {
                     printf("you can create only one file\n");
                     return EXIT_FAILURE;
                 } else {
@@ -164,7 +165,13 @@ int main(const int argc, char *argv[]) {
             }
 
             case TOKEN_FILE: {
-                if (token_flags & SEEN_FILE) {
+                if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
+                    printf("To use the --file parameter, you must use the create parameter\n");
+                    return EXIT_FAILURE;
+                }
+
+
+                if ((token_flags & SEEN_FILE) != 0) {
                     printf("The --file parameter cannot be provided more than once\n");
                     return EXIT_FAILURE;
                 } else {
@@ -183,10 +190,6 @@ int main(const int argc, char *argv[]) {
                     }
 
                     char *file_extension = strrchr(s, '.');
-                    if (file_extension == s) {
-                        printf("a file name cannot start with a dot\n");
-                        return EXIT_FAILURE;
-                    }
                     if (file_extension == nullptr) {
                         printf("the file does not have an extension\n");
                         return EXIT_FAILURE;
@@ -205,7 +208,11 @@ int main(const int argc, char *argv[]) {
                 }
             } break;
             case TOKEN_INPUT_MODE:
-                if (token_flags & SEEN_INPUT_MODE) {
+                if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
+                    printf("To use the --input parameter, you must use the create parameter\n");
+                    return EXIT_FAILURE;
+                }
+                if ((token_flags & SEEN_INPUT_MODE) != 0) {
                     printf("The input mode can be written to at most once\n");
                     return EXIT_FAILURE;
                 } else {
@@ -275,13 +282,13 @@ static char *input_get_string(char *target, int size) {
 }
 
 static inline bool filename_cannot(const char *name) {
-    if (name == NULL || name[0] == '\0' || name[0] == '-' || name[0] == ' ') {
+    if (name == nullptr || name[0] == '\0') {
         return true;
     }
     if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
         return true;
     }
-    if (strchr(name, '/') != NULL || strlen(name) > 255) {
+    if (strchr(name, '/') != NULL || strlen(name) > NAME_MAX) {
         return true;
     }
     return false;
