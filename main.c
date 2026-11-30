@@ -4,15 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef APP_VERSION
-#define APP_VERSION "0.1.0"
-#endif
-
 typedef enum {
     TOKEN_UNKNOWN = 0,
     TOKEN_MAIN_FILE,
     TOKEN_MAIN_FILE_CREATE,
     TOKEN_HELP,
+    TOKEN_VERSION,
     TOKEN_FILE,
     TOKEN_FILE_NAME,
     TOKEN_INPUT_MODE,
@@ -42,12 +39,8 @@ typedef enum : uint8_t {
 } token_seen_e;
 
 static const command_type_entry_s COMMANDS[] = {
-        {"create", TOKEN_MAIN_FILE_CREATE},
-        {"--help", TOKEN_HELP},
-        {"-h", TOKEN_HELP},
-        {"--file", TOKEN_FILE},
-        {"-f", TOKEN_FILE},
-        {"--input", TOKEN_INPUT_MODE},
+        {"create", TOKEN_MAIN_FILE_CREATE}, {"--help", TOKEN_HELP}, {"-h", TOKEN_HELP}, {"-v", TOKEN_VERSION},
+        {"--version", TOKEN_VERSION},       {"--file", TOKEN_FILE}, {"-f", TOKEN_FILE}, {"--input", TOKEN_INPUT_MODE},
         {"-i", TOKEN_INPUT_MODE},
 };
 static constexpr size_t COMMANDS_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
@@ -56,6 +49,7 @@ static constexpr size_t COMMANDS_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 static const char *const token_type_e_str[] = {[TOKEN_UNKNOWN] = "TOKEN_UNKNOWN",
                                                [TOKEN_MAIN_FILE] = "TOKEN_MAIN_FILE",
                                                [TOKEN_HELP] = "TOKEN_HELP",
+                                               [TOKEN_VERSION] = "TOKEN_VERSION",
                                                [TOKEN_MAIN_FILE_CREATE] = "TOKEN_MAIN_FILE_CREATE",
                                                [TOKEN_FILE] = "TOKEN_FILE",
                                                [TOKEN_FILE_NAME] = "TOKEN_FILE_NAME",
@@ -118,7 +112,11 @@ int main(const int argc, char *argv[]) {
             if (strcmp(argv[i], COMMANDS[j].name) == 0) {
                 /* interrupt for help */
                 if (COMMANDS[j].type == TOKEN_HELP) {
-                    print_usage(stdout, argv[0]);
+                    print_usage(stdout, APP_NAME);
+                    return EXIT_SUCCESS;
+                }
+                if (COMMANDS[j].type == TOKEN_VERSION) {
+                    fprintf(stdout, "%s %s\n", APP_NAME, APP_VERSION);
                     return EXIT_SUCCESS;
                 }
                 /* if the token type is found, break for the next one */
@@ -288,7 +286,7 @@ static inline bool filename_cannot(const char *name) {
     if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
         return true;
     }
-    if (strchr(name, '/') != NULL || strlen(name) > NAME_MAX) {
+    if (strchr(name, '/') != nullptr || strlen(name) > NAME_MAX) {
         return true;
     }
     return false;
