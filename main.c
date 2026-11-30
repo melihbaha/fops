@@ -244,8 +244,8 @@ int main(const int argc, char *argv[]) {
     return EXIT_SUCCESS;
 }
 
-static char *input_get_string(char *target, int size) {
-    if (target == nullptr || size <= 1) {
+static char *input_get_string(char *target, const int size) {
+    if (target == nullptr || size == 1) {
         return nullptr;
     }
 
@@ -308,8 +308,8 @@ static void print_usage(FILE *stream, const char *prog_name) {
 }
 
 #ifndef NDEBUG
-static void print_token(const token_s *token, size_t size) {
-    if (token == nullptr || size <= 0) {
+static void print_token(const token_s *token, const size_t size) {
+    if (token == nullptr || size == 0) {
         return;
     }
 
@@ -319,7 +319,14 @@ static void print_token(const token_s *token, size_t size) {
     printf("%-*s | %-*s | %s\n", W_NUM, "TOKEN_NUMBER", W_TYPE, "TOKEN_TYPE", "TOKEN_VALUE");
 
     for (size_t i = 0; i < size; i++) {
-        printf("%-*zu | %-*s | %s\n", W_NUM, i, W_TYPE, token_type_e_str[token[i].type],
+        const size_t type_idx = (size_t) token[i].type;
+        const char *type_str = "INVALID_TYPE";
+
+        if (type_idx < (size_t) TOKEN_TYPE_COUNT && token_type_e_str[type_idx] != nullptr) {
+            type_str = token_type_e_str[type_idx];
+        }
+
+        printf("%-*zu | %-*s | %s\n", W_NUM, i, W_TYPE, type_str,
                (token[i].data.string_val != nullptr) ? token[i].data.string_val : "NULL");
     }
 }
@@ -327,8 +334,8 @@ static void print_token(const token_s *token, size_t size) {
 static void print_debug() {}
 #endif
 
-static bool clear_token(token_s *token, size_t size) {
-    if (token == nullptr || size <= 0) {
+static bool clear_token(token_s *token, const size_t size) {
+    if (token == nullptr || size == 0) {
         return false;
     }
     memset(token, 0, sizeof(token_s) * size);
