@@ -86,7 +86,7 @@ static void print_usage(FILE *stream, const char *prog_name);
 
 static constexpr int param_limit = 255;
 
-int main(const int argc, char *argv[param_limit]) {
+int main(const int argc, char *argv[]) {
     if (argc < 2) {
         /* check parameter number*/
         printf("Not Enough Parameter\n");
@@ -159,6 +159,9 @@ int main(const int argc, char *argv[param_limit]) {
                         i++;
                         continue;
                     }
+                } else {
+                    printf("A file name must follow the 'create' parameter\n");
+                    return EXIT_FAILURE;
                 }
             } break;
 
@@ -175,14 +178,14 @@ int main(const int argc, char *argv[param_limit]) {
                         printf("file name cannot be a parameter\n");
                         return EXIT_FAILURE;
                     }
-                    char *tdata = token[i + 1].data.string_val;
-                    if (tdata == nullptr) {
+                    char *s = token[i + 1].data.string_val;
+                    if (s == nullptr) {
                         printf("No File Detected\n");
                         return EXIT_FAILURE;
                     }
 
-                    char *file_extension = strrchr(tdata, '.');
-                    if (file_extension == tdata) {
+                    char *file_extension = strrchr(s, '.');
+                    if (file_extension == s) {
                         printf("a file name cannot start with a dot\n");
                         return EXIT_FAILURE;
                     }
