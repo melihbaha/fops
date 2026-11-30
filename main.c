@@ -82,13 +82,13 @@ static constexpr int param_limit = 255;
 int main(const int argc, char *argv[]) {
     if (argc < 2) {
         /* check parameter number*/
-        printf("Not Enough Parameter\n");
+        fputs("Not Enough Parameter\n", stderr);
         return EXIT_FAILURE;
     }
 
     /* create tokens according to argc */
     if (argc - 1 > param_limit) {
-        printf("You have entered too many parameters; parameter limit: %d\n", param_limit);
+        fprintf(stderr, "You have entered too many parameters; parameter limit: %d\n", param_limit);
         return EXIT_FAILURE;
     }
     token_s token[param_limit];
@@ -97,7 +97,7 @@ int main(const int argc, char *argv[]) {
     /* fill the tokens with zeros */
     bool check_clear_token = clear_token(token, sizeof(token) / sizeof(token[0]));
     if (check_clear_token == false) {
-        printf("token could not be cleared\n");
+        fputs("token could not be cleared\n", stderr);
         return EXIT_FAILURE;
     }
 
@@ -133,7 +133,7 @@ int main(const int argc, char *argv[]) {
         switch (token[i].type) {
             case TOKEN_MAIN_FILE_CREATE: {
                 if ((token_flags & SEEN_MAIN_FILE_CREATE) != 0) {
-                    printf("you can create only one file\n");
+                    fputs("you can create only one file\n", stderr);
                     return EXIT_FAILURE;
                 } else {
                     token_flags |= SEEN_MAIN_FILE_CREATE;
@@ -143,11 +143,11 @@ int main(const int argc, char *argv[]) {
                     const char *create_file = token[i + 1].data.string_val;
 
                     if (create_file_token->type != TOKEN_UNKNOWN) {
-                        printf("file name cannot be a parameter\n");
+                        fputs("file name cannot be a parameter\n", stderr);
                         return EXIT_FAILURE;
                     }
                     if (filename_cannot(create_file) == true) {
-                        printf("You have entered an invalid name in the Linux system\n");
+                        fputs("You have entered an invalid name in the Linux system\n", stderr);
                         return EXIT_FAILURE;
                     } else {
                         token_main_file_index = (int) (i + 1);
@@ -157,20 +157,20 @@ int main(const int argc, char *argv[]) {
                         continue;
                     }
                 } else {
-                    printf("A file name must follow the 'create' parameter\n");
+                    fputs("A file name must follow the 'create' parameter\n", stderr);
                     return EXIT_FAILURE;
                 }
             }
 
             case TOKEN_FILE: {
                 if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
-                    printf("To use the --file parameter, you must use the create parameter\n");
+                    fputs("To use the --file parameter, you must use the create parameter\n", stderr);
                     return EXIT_FAILURE;
                 }
 
 
                 if ((token_flags & SEEN_FILE) != 0) {
-                    printf("The --file parameter cannot be provided more than once\n");
+                    fputs("The --file parameter cannot be provided more than once\n", stderr);
                     return EXIT_FAILURE;
                 } else {
                     token_flags |= SEEN_FILE;
@@ -178,18 +178,18 @@ int main(const int argc, char *argv[]) {
 
                 if (i + 1 < token_size) {
                     if (token[i + 1].type != TOKEN_UNKNOWN) {
-                        printf("file name cannot be a parameter\n");
+                        fputs("file name cannot be a parameter\n", stderr);
                         return EXIT_FAILURE;
                     }
                     char *s = token[i + 1].data.string_val;
                     if (s == nullptr) {
-                        printf("No File Detected\n");
+                        fputs("No File Detected\n", stderr);
                         return EXIT_FAILURE;
                     }
 
                     char *file_extension = strrchr(s, '.');
                     if (file_extension == nullptr) {
-                        printf("the file does not have an extension\n");
+                        fputs("the file does not have an extension\n", stderr);
                         return EXIT_FAILURE;
                     }
                     if (strcmp(file_extension, ".txt") == 0) {
@@ -197,21 +197,21 @@ int main(const int argc, char *argv[]) {
                         token_flags |= SEEN_FILE_NAME;
                         i++;
                     } else {
-                        printf("incompatible file extension\n");
+                        fputs("incompatible file extension\n", stderr);
                         return EXIT_FAILURE;
                     }
                 } else {
-                    printf("an option argument must be provided for --file\n");
+                    fputs("an option argument must be provided for --file\n", stderr);
                     return EXIT_FAILURE;
                 }
             } break;
             case TOKEN_INPUT_MODE:
                 if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
-                    printf("To use the --input parameter, you must use the create parameter\n");
+                    fputs("To use the --input parameter, you must use the create parameter\n", stderr);
                     return EXIT_FAILURE;
                 }
                 if ((token_flags & SEEN_INPUT_MODE) != 0) {
-                    printf("The input mode can be written to at most once\n");
+                    fputs("The input mode can be written to at most once\n", stderr);
                     return EXIT_FAILURE;
                 } else {
                     token_flags |= SEEN_INPUT_MODE;
@@ -219,7 +219,7 @@ int main(const int argc, char *argv[]) {
                 input_mode_enable = true;
                 break;
             default:
-                printf("You have entered missing or incorrect parameters\n");
+                fputs("You have entered missing or incorrect parameters\n", stderr);
                 return EXIT_FAILURE;
         }
     }
@@ -232,7 +232,7 @@ int main(const int argc, char *argv[]) {
     if (token_flags & SEEN_MAIN_FILE_CREATE) {
         FILE *create_file = fopen(token[token_main_file_index].data.string_val, "w");
         if (create_file == nullptr) {
-            printf("file could not be created\n");
+            perror("file could not be created");
             return EXIT_FAILURE;
         }
 
