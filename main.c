@@ -4,6 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef APP_NAME
+#define APP_NAME "melih-tools"
+#endif
+
+#ifndef APP_VERSION
+#define APP_VERSION "0.1.0"
+#endif
+
+
 typedef enum {
     TOKEN_UNKNOWN = 0,
     TOKEN_MAIN_FILE,
@@ -58,20 +67,19 @@ static constexpr size_t TOKEN_TYPE_E_STR_COUNT = sizeof(token_type_e_str) / size
 static_assert(TOKEN_TYPE_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must have string names for debug");
 #endif
 
-[[maybe_unused]] static int token_main_file_index = 0;
+[[maybe_unused]] static int token_main_file_index = -1;
 [[maybe_unused]] static bool input_mode_enable = false;
 
 /* input functions */
 [[maybe_unused]] static char *input_get_string(char *target, int size);
-[[maybe_unused]] static inline bool filename_cannot(const char *name);
+static inline bool filename_cannot(const char *name);
 
 /* token functions */
 [[nodiscard("The token must be cleared")]] static bool clear_token(token_s *token, size_t size);
 
 /* debug functions */
 #ifndef NDEBUG
-[[maybe_unused]] static void print_debug();
-[[maybe_unused]] static void print_token(const token_s *token, size_t size);
+static void print_token(const token_s *token, size_t size);
 #endif
 
 /* print functions */
@@ -163,12 +171,6 @@ int main(const int argc, char *argv[]) {
             }
 
             case TOKEN_FILE: {
-                if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
-                    fputs("To use the --file parameter, you must use the create parameter\n", stderr);
-                    return EXIT_FAILURE;
-                }
-
-
                 if ((token_flags & SEEN_FILE) != 0) {
                     fputs("The --file parameter cannot be provided more than once\n", stderr);
                     return EXIT_FAILURE;
@@ -206,10 +208,6 @@ int main(const int argc, char *argv[]) {
                 }
             } break;
             case TOKEN_INPUT_MODE:
-                if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0) {
-                    fputs("To use the --input parameter, you must use the create parameter\n", stderr);
-                    return EXIT_FAILURE;
-                }
                 if ((token_flags & SEEN_INPUT_MODE) != 0) {
                     fputs("The input mode can be written to at most once\n", stderr);
                     return EXIT_FAILURE;
@@ -224,12 +222,20 @@ int main(const int argc, char *argv[]) {
         }
     }
 
+    /* the section for checking cross-relationships between tokens */
+    static constexpr uint8_t MASK_FI = SEEN_FILE | SEEN_INPUT_MODE;
+    if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0 && (token_flags & MASK_FI) != 0) {
+        fputs("To use the file-processing-based parameters, you must use the create parameter\n", stderr);
+        return EXIT_FAILURE;
+    }
+
+
 #ifndef NDEBUG
     print_token(token, token_size);
 
 #else
 
-    if (token_flags & SEEN_MAIN_FILE_CREATE) {
+    if ((token_flags & SEEN_MAIN_FILE_CREATE) != 0) {
         FILE *create_file = fopen(token[token_main_file_index].data.string_val, "w");
         if (create_file == nullptr) {
             perror("file could not be created");
@@ -245,7 +251,7 @@ int main(const int argc, char *argv[]) {
 }
 
 static char *input_get_string(char *target, const int size) {
-    if (target == nullptr || size == 1) {
+    if (target == nullptr || size <= 1) {
         return nullptr;
     }
 
@@ -330,8 +336,6 @@ static void print_token(const token_s *token, const size_t size) {
                (token[i].data.string_val != nullptr) ? token[i].data.string_val : "NULL");
     }
 }
-
-static void print_debug() {}
 #endif
 
 static bool clear_token(token_s *token, const size_t size) {
