@@ -3,8 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DEBUG
-
 #ifndef APP_VERSION
 #define APP_VERSION "0.1.0"
 #endif
@@ -53,7 +51,7 @@ static const command_type_entry_s COMMANDS[] = {
 };
 static constexpr size_t COMMANDS_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 
-#ifdef DEBUG
+#ifndef NDEBUG
 static const char *const token_type_e_str[] = {[TOKEN_UNKNOWN] = "TOKEN_UNKNOWN",
                                                [TOKEN_MAIN_FILE] = "TOKEN_MAIN_FILE",
                                                [TOKEN_HELP] = "TOKEN_HELP",
@@ -76,7 +74,7 @@ static_assert(TOKEN_TYPE_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must 
 [[nodiscard("The token must be cleared")]] static bool clear_token(token_s *token, size_t size);
 
 /* debug functions */
-#ifdef DEBUG
+#ifndef NDEBUG
 [[maybe_unused]] static void print_debug();
 [[maybe_unused]] static void print_token(const token_s *token, size_t size);
 #endif
@@ -163,7 +161,7 @@ int main(const int argc, char *argv[]) {
                     printf("A file name must follow the 'create' parameter\n");
                     return EXIT_FAILURE;
                 }
-            } break;
+            }
 
             case TOKEN_FILE: {
                 if (token_flags & SEEN_FILE) {
@@ -221,11 +219,11 @@ int main(const int argc, char *argv[]) {
         }
     }
 
-#ifdef DEBUG
+#ifndef NDEBUG
     print_token(token, token_size);
-#endif
 
-#if !defined(DEBUG)
+#else
+
     if (token_flags & SEEN_MAIN_FILE_CREATE) {
         FILE *create_file = fopen(token[token_main_file_index].data.string_val, "w");
         if (create_file == nullptr) {
@@ -304,7 +302,7 @@ static void print_usage(FILE *stream, const char *prog_name) {
             prog_name);
 }
 
-#ifdef DEBUG
+#ifndef NDEBUG
 static void print_token(const token_s *token, size_t size) {
     if (token == nullptr || size <= 0) {
         return;
