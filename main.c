@@ -1,8 +1,10 @@
+#include <errno.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifndef APP_NAME
 #define APP_NAME "melih-tools"
@@ -67,7 +69,8 @@ static constexpr size_t TOKEN_TYPE_E_STR_COUNT = sizeof(token_type_e_str) / size
 static_assert(TOKEN_TYPE_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must have string names for debug");
 #endif
 
-[[maybe_unused]] static int token_main_file_index = -1;
+static int token_main_file_index = -1;
+static int token_file_name_index = -1;
 [[maybe_unused]] static bool input_mode_enable = false;
 
 /* input functions */
@@ -85,6 +88,10 @@ static void print_token(const token_s *token, size_t size);
 /* print functions */
 static void print_usage(FILE *stream, const char *prog_name);
 
+/* file functions */
+[[nodiscard]] static bool copy_stream(FILE *source, FILE *target);
+[[nodiscard]] static bool is_same_file(FILE *source, const char *target_path);
+
 static constexpr int param_limit = 255;
 
 int main(const int argc, char *argv[]) {
@@ -100,10 +107,10 @@ int main(const int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
     token_s token[param_limit];
-    int token_size = argc - 1;
+    const int token_size = argc - 1;
 
     /* fill the tokens with zeros */
-    bool check_clear_token = clear_token(token, sizeof(token) / sizeof(token[0]));
+    const bool check_clear_token = clear_token(token, sizeof(token) / sizeof(token[0]));
     if (check_clear_token == false) {
         fputs("token could not be cleared\n", stderr);
         return EXIT_FAILURE;
@@ -189,13 +196,14 @@ int main(const int argc, char *argv[]) {
                         return EXIT_FAILURE;
                     }
 
-                    char *file_extension = strrchr(s, '.');
+                    const char *const file_extension = strrchr(s, '.');
                     if (file_extension == nullptr) {
                         fputs("the file does not have an extension\n", stderr);
                         return EXIT_FAILURE;
                     }
                     if (strcmp(file_extension, ".txt") == 0) {
                         token[i + 1].type = TOKEN_FILE_NAME;
+                        token_file_name_index = i + 1;
                         token_flags |= SEEN_FILE_NAME;
                         i++;
                     } else {
@@ -232,19 +240,61 @@ int main(const int argc, char *argv[]) {
 
 #ifndef NDEBUG
     print_token(token, token_size);
+#endif
 
-#else
-
+    /* parameters implementation section */
     if ((token_flags & SEEN_MAIN_FILE_CREATE) != 0) {
-        FILE *create_file = fopen(token[token_main_file_index].data.string_val, "w");
-        if (create_file == nullptr) {
-            perror("file could not be created");
-            return EXIT_FAILURE;
+        const char *target_path = token[token_main_file_index].data.string_val;
+        FILE *source = nullptr;
+        FILE *target = nullptr;
+        int status = EXIT_FAILURE;
+
+        if ((token_flags & SEEN_FILE) != 0) {
+            const char *source_path = token[token_file_name_index].data.string_val;
+            source = fopen(source_path, "rb");
+            if (source == nullptr) {
+                perror("Source file could not be opened");
+                goto cleanup;
+            }
+
+            if (is_same_file(source, target_path)) {
+                fputs("Source and target files cannot be the same file\n", stderr);
+                goto cleanup;
+            }
         }
 
-        fclose(create_file);
+        target = fopen(target_path, "wb");
+        if (target == nullptr) {
+            perror("Target file could not be created");
+            goto cleanup;
+        }
+
+        if (source != nullptr) {
+            if (!copy_stream(source, target)) {
+                if (errno != 0) {
+                    perror("File copy failed");
+                } else {
+                    fputs("File copy failed due to an unknown stream error\n", stderr);
+                }
+                goto cleanup;
+            }
+        }
+
+        status = EXIT_SUCCESS;
+
+    cleanup:
+        if (source != nullptr && fclose(source) != 0) {
+            perror("Source file could not be closed properly");
+            status = EXIT_FAILURE;
+        }
+        if (target != nullptr && fclose(target) != 0) {
+            perror("Target file could not be closed properly");
+            status = EXIT_FAILURE;
+        }
+        if (status != EXIT_SUCCESS) {
+            return EXIT_FAILURE;
+        }
     }
-#endif
 
     /* successfully log out */
     return EXIT_SUCCESS;
@@ -347,4 +397,46 @@ static bool clear_token(token_s *token, const size_t size) {
         token[i].type = TOKEN_UNKNOWN;
     }
     return true;
+}
+
+static bool is_same_file(FILE *source, const char *target_path) {
+    if (source == nullptr || target_path == nullptr) {
+        return false;
+    }
+
+    const int src_fd = fileno(source);
+    if (src_fd < 0) {
+        return false;
+    }
+
+    struct stat src_st = {0};
+    struct stat tgt_st = {0};
+
+    if (fstat(src_fd, &src_st) != 0) {
+        return false;
+    }
+    if (stat(target_path, &tgt_st) != 0) {
+        return false;
+    }
+
+    return src_st.st_dev == tgt_st.st_dev && src_st.st_ino == tgt_st.st_ino;
+}
+
+static bool copy_stream(FILE *source, FILE *target) {
+    if (source == nullptr || target == nullptr) {
+        return false;
+    }
+
+    constexpr size_t BUFFER_SIZE = 4096;
+    unsigned char buffer[BUFFER_SIZE];
+    size_t bytes_read;
+
+    errno = 0;
+    while ((bytes_read = fread(buffer, 1, sizeof(buffer), source)) > 0) {
+        if (fwrite(buffer, 1, bytes_read, target) != bytes_read) {
+            return false;
+        }
+    }
+
+    return ferror(source) == 0;
 }
