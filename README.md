@@ -1,8 +1,10 @@
 # melih-tools
 
-A native Linux CLI utility written in **ISO C23**, designed around strict compilation, explicit error handling, and zero external dependencies.
+A native Linux CLI utility written in **ISO C23**, designed around strict compilation, explicit error handling, and zero
+external dependencies.
 
-> **Status:** Active development (`v0.1.0`). Core parsing and validation layers are complete; file I/O execution features are currently being implemented.
+> **Status:** Active development (`v0.1.0`). Core parsing and validation layers are complete; file I/O execution
+> features are currently being implemented.
 
 ## Architecture
 
@@ -16,14 +18,16 @@ Arguments are processed through four isolated stages:
 ## Implementation Status
 
 **Completed**
+
 - Layered tokenizer, parser, and bitmask-based cross-parameter validation
 - Linux filename boundary and character validation (`NAME_MAX`, path separators, `.`/`..`)
 - `--help` / `-h` and `--version` / `-v` flags driven from CMake metadata
 - Strict `stderr` error routing with `perror` diagnostics
 - Base file creation (`create <filename>`)
+- Copying source file contents via `-f` / `--file`
 
 **In Progress**
-- Copying source file contents via `-f` / `--file`
+
 - Appending terminal input via `-i` / `--input`
 
 ## Build
