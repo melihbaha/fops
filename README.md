@@ -1,55 +1,64 @@
-# melih-tools
+# fops
 
-A native Linux CLI utility written in **ISO C23**, designed around strict compilation, explicit error handling, and zero
-external dependencies.
+A native Linux CLI utility written in **ISO C23**, designed around strict compilation, defensive POSIX file I/O, and
+zero external dependencies.
 
-> **Status:** Active development (`v0.1.0`). Core parsing and validation layers are complete; file I/O execution
-> features are currently being implemented.
+## Features
+
+- Create files at relative or absolute Linux paths (`PATH_MAX` / `NAME_MAX` boundary checks)
+- Copy contents from an existing `.txt` file (`-f` / `--file`) using binary-safe 4 KiB buffered streaming
+- Same-file protection via POSIX `st_dev` / `st_ino` checks and directory input rejection (`S_ISDIR`)
+- Stream interactive terminal or piped `stdin` content into the target file (`-i` / `--input`)
+- Deterministic execution order (`-f` then `-i`) regardless of CLI argument order
 
 ## Architecture
 
 Arguments are processed through four isolated stages:
 
 1. **Lexing:** Maps raw `argv` inputs to typed tokens and handles early exits (`-h`, `-v`).
-2. **Parsing:** Enforces per-option rules, validates Linux filenames, and records state into a bitmask.
+2. **Parsing:** Enforces per-option rules, validates Linux paths, and records state into a `uint32_t` bitmask.
 3. **Semantic Validation:** Performs order-independent cross-parameter checks using bitwise masks.
-4. **Execution:** Runs file operations in a deterministic order independent of argument placement.
+4. **Execution:** Executes POSIX file operations with unified `goto cleanup` resource teardown.
 
-## Implementation Status
+## Installation
 
-**Completed**
+### Prebuilt Static Binary (All x86_64 Linux Distros)
 
-- Layered tokenizer, parser, and bitmask-based cross-parameter validation
-- Linux filename boundary and character validation (`NAME_MAX`, path separators, `.`/`..`)
-- `--help` / `-h` and `--version` / `-v` flags driven from CMake metadata
-- Strict `stderr` error routing with `perror` diagnostics
-- Base file creation (`create <filename>`)
-- Copying source file contents via `-f` / `--file`
+Download the latest static `musl` archive from [Releases](https://github.com/melihbaha/fops/releases):
 
-**In Progress**
+```bash
+curl -LO [https://github.com/melihbaha/fops/releases/latest/download/fops-linux-x86_64.tar.gz](https://github.com/melihbaha/fops/releases/latest/download/fops-linux-x86_64.tar.gz)
+tar -xzf fops-linux-x86_64.tar.gz
+sudo install -m 755 fops /usr/local/bin/fops
+```
 
-- Appending terminal input via `-i` / `--input`
+### Build from Source
 
-## Build
-
-Requires **CMake** and a **C23-capable GCC** toolchain on Linux.
+Requires **CMake 3.25+** and a **C23-capable compiler** (**GCC 14+** or **Clang 19+**).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
+sudo cmake --install build
 ```
 
-For development builds with debug token table output:
+For a user-local install without `sudo` (`~/.local/bin`):
 
 ```bash
-cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-debug
+cmake --install build --prefix ~/.local
 ```
 
 ## Usage
 
 ```bash
-./build/melih-tools --help
-./build/melih-tools --version
-./build/melih-tools create output.txt
+fops --help
+fops --version
+fops create output.txt
+fops create ../output.txt -f template.txt
+fops create notes.txt -i
+printf "appended line\n" | fops create output.txt -f template.txt -i
 ```
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.

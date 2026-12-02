@@ -8,11 +8,11 @@
 #include <unistd.h>
 
 #ifndef APP_NAME
-#define APP_NAME "melih-tools"
+#define APP_NAME "fops"
 #endif
 
 #ifndef APP_VERSION
-#define APP_VERSION "0.1.0"
+#define APP_VERSION "1.0.0"
 #endif
 
 
@@ -345,7 +345,7 @@ static void print_usage(FILE *stream, const char *prog_name) {
             "Options:\n"
             "  -v, --version    Show version info\n"
             "  -h, --help       Show this help message\n"
-            "  create,          Open file (the next argument must be the filename)\n"
+            "  create           Open file (the next argument must be the filename)\n"
             "  -f, --file       Copy the contents of the file you want to open from this file\n"
             "  -i, --input      Add input from the terminal to the contents of the file you opened\n",
             prog_name);
