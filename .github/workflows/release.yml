@@ -34,15 +34,15 @@ jobs:
       - name: Verify static linkage and run smoke tests on Ubuntu
         run: |
           file dist/fops
-          file dist/fops | grep -q "statically linked"
+          file dist/fops | grep -qE "static(ally)?(-pie)? linked"
           ./dist/fops --version
           ./dist/fops --help
-
+          
           TMP_DIR="$(mktemp -d)"
           printf "base\n" > "$TMP_DIR/src.txt"
           printf "extra\n" | ./dist/fops -i -f "$TMP_DIR/src.txt" create "$TMP_DIR/out.txt"
           printf "base\nextra\n" | cmp - "$TMP_DIR/out.txt"
-
+          
           mkdir "$TMP_DIR/dir.txt"
           ! ./dist/fops create "$TMP_DIR/fail.txt" -f "$TMP_DIR/dir.txt"
           ! ./dist/fops create "$TMP_DIR/src.txt" -f "$TMP_DIR/src.txt"
