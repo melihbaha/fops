@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #ifndef APP_NAME
 #define APP_NAME "melih-tools"
@@ -39,14 +40,13 @@ typedef struct {
     token_type_e type;
 } command_type_entry_s;
 
-typedef enum : uint8_t {
+typedef enum : uint32_t {
     SEEN_NONE = 0,
-    SEEN_UNKNOWN = 1u << 0,
-    SEEN_MAIN_FILE = 1u << 1,
-    SEEN_MAIN_FILE_CREATE = 1u << 2,
-    SEEN_FILE = 1u << 3,
-    SEEN_FILE_NAME = 1u << 4,
-    SEEN_INPUT_MODE = 1u << 5
+    SEEN_MAIN_FILE = 1u << 0,
+    SEEN_MAIN_FILE_CREATE = 1u << 1,
+    SEEN_FILE = 1u << 2,
+    SEEN_FILE_NAME = 1u << 3,
+    SEEN_INPUT_MODE = 1u << 4
 } token_seen_e;
 
 static const command_type_entry_s COMMANDS[] = {
@@ -71,18 +71,16 @@ static_assert(TOKEN_TYPE_COUNT == TOKEN_TYPE_E_STR_COUNT, "All enum values must 
 
 static int token_main_file_index = -1;
 static int token_file_name_index = -1;
-[[maybe_unused]] static bool input_mode_enable = false;
 
 /* input functions */
-[[maybe_unused]] static char *input_get_string(char *target, int size);
-static inline bool filename_cannot(const char *name);
+static inline bool path_cannot(const char *name);
 
 /* token functions */
 [[nodiscard("The token must be cleared")]] static bool clear_token(token_s *token, size_t size);
 
 /* debug functions */
 #ifndef NDEBUG
-static void print_token(const token_s *token, size_t size);
+static void print_token(const token_s *token, int size);
 #endif
 
 /* print functions */
@@ -142,7 +140,7 @@ int main(const int argc, char *argv[]) {
     }
 
     /* section on interpreting unknown tokens */
-    uint8_t token_flags = 0;
+    uint32_t token_flags = 0;
 
     for (int i = 0; i < token_size; i++) {
         switch (token[i].type) {
@@ -161,7 +159,7 @@ int main(const int argc, char *argv[]) {
                         fputs("file name cannot be a parameter\n", stderr);
                         return EXIT_FAILURE;
                     }
-                    if (filename_cannot(create_file) == true) {
+                    if (path_cannot(create_file) == true) {
                         fputs("You have entered an invalid name in the Linux system\n", stderr);
                         return EXIT_FAILURE;
                     } else {
@@ -222,7 +220,6 @@ int main(const int argc, char *argv[]) {
                 } else {
                     token_flags |= SEEN_INPUT_MODE;
                 }
-                input_mode_enable = true;
                 break;
             default:
                 fputs("You have entered missing or incorrect parameters\n", stderr);
@@ -231,7 +228,7 @@ int main(const int argc, char *argv[]) {
     }
 
     /* the section for checking cross-relationships between tokens */
-    static constexpr uint8_t MASK_FI = SEEN_FILE | SEEN_INPUT_MODE;
+    static constexpr uint32_t MASK_FI = SEEN_FILE | SEEN_INPUT_MODE;
     if ((token_flags & SEEN_MAIN_FILE_CREATE) == 0 && (token_flags & MASK_FI) != 0) {
         fputs("To use the file-processing-based parameters, you must use the create parameter\n", stderr);
         return EXIT_FAILURE;
@@ -243,17 +240,27 @@ int main(const int argc, char *argv[]) {
 #endif
 
     /* parameters implementation section */
+    int status = EXIT_FAILURE;
     if ((token_flags & SEEN_MAIN_FILE_CREATE) != 0) {
         const char *target_path = token[token_main_file_index].data.string_val;
         FILE *source = nullptr;
         FILE *target = nullptr;
-        int status = EXIT_FAILURE;
 
         if ((token_flags & SEEN_FILE) != 0) {
             const char *source_path = token[token_file_name_index].data.string_val;
             source = fopen(source_path, "rb");
+
             if (source == nullptr) {
                 perror("Source file could not be opened");
+                goto cleanup;
+            }
+            struct stat st = {0};
+            if (fstat(fileno(source), &st) == -1) {
+                perror("An error occurred while reading the file properties");
+                goto cleanup;
+            }
+            if (S_ISDIR(st.st_mode)) {
+                fputs("A folder cannot be a --file parameter\n", stderr);
                 goto cleanup;
             }
 
@@ -262,6 +269,7 @@ int main(const int argc, char *argv[]) {
                 goto cleanup;
             }
         }
+
 
         target = fopen(target_path, "wb");
         if (target == nullptr) {
@@ -279,6 +287,20 @@ int main(const int argc, char *argv[]) {
                 goto cleanup;
             }
         }
+        if ((token_flags & SEEN_INPUT_MODE) != 0) {
+            if (isatty(STDIN_FILENO) != 0) {
+                fputs("Enter text (press Ctrl+D on a new line to finish):\n", stderr);
+            }
+
+            if (!copy_stream(stdin, target)) {
+                if (errno != 0) {
+                    perror("Input stream failed");
+                } else {
+                    fputs("Input stream failed due to an unknown stream error\n", stderr);
+                }
+                goto cleanup;
+            }
+        }
 
         status = EXIT_SUCCESS;
 
@@ -291,58 +313,24 @@ int main(const int argc, char *argv[]) {
             perror("Target file could not be closed properly");
             status = EXIT_FAILURE;
         }
-        if (status != EXIT_SUCCESS) {
-            return EXIT_FAILURE;
-        }
     }
 
-    /* successfully log out */
-    return EXIT_SUCCESS;
+    return status;
 }
 
-static char *input_get_string(char *target, const int size) {
-    if (target == nullptr || size <= 1) {
-        return nullptr;
-    }
-
-    if (fgets(target, size, stdin) == nullptr) {
-        target[0] = '\0';
-        return nullptr;
-    }
-
-    char *newline = strchr(target, '\n');
-    if (newline != nullptr) {
-        *newline = '\0';
-        return target;
-    }
-
-    /* Short line ended with EOF before filling the buffer */
-    if (feof(stdin) || strlen(target) < (size_t) (size - 1)) {
-        return target;
-    }
-
-    /* Check the next char: if it is '\n' or EOF, the input fit exactly */
-    int c = getchar();
-    if (c == '\n' || c == EOF) {
-        return target;
-    }
-
-    /* Input exceeded buffer size: discard the rest of the line and fail */
-    while (c != '\n' && c != EOF) {
-        c = getchar();
-    }
-    target[0] = '\0';
-    return nullptr;
-}
-
-static inline bool filename_cannot(const char *name) {
+static inline bool path_cannot(const char *name) {
     if (name == nullptr || name[0] == '\0') {
         return true;
     }
-    if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0) {
+
+    const char *p = strrchr(name, '/');
+    const char *filename = (p != nullptr) ? (p + 1) : name;
+
+    if (filename[0] == '\0' || strlen(name) >= PATH_MAX || strlen(filename) > NAME_MAX) {
         return true;
     }
-    if (strchr(name, '/') != nullptr || strlen(name) > NAME_MAX) {
+
+    if (strcmp(filename, ".") == 0 || strcmp(filename, "..") == 0) {
         return true;
     }
     return false;
@@ -364,8 +352,8 @@ static void print_usage(FILE *stream, const char *prog_name) {
 }
 
 #ifndef NDEBUG
-static void print_token(const token_s *token, const size_t size) {
-    if (token == nullptr || size == 0) {
+static void print_token(const token_s *token, const int size) {
+    if (token == nullptr || size <= 0) {
         return;
     }
 
@@ -374,7 +362,7 @@ static void print_token(const token_s *token, const size_t size) {
 
     printf("%-*s | %-*s | %s\n", W_NUM, "TOKEN_NUMBER", W_TYPE, "TOKEN_TYPE", "TOKEN_VALUE");
 
-    for (size_t i = 0; i < size; i++) {
+    for (int i = 0; i < size; i++) {
         const size_t type_idx = (size_t) token[i].type;
         const char *type_str = "INVALID_TYPE";
 
@@ -382,7 +370,7 @@ static void print_token(const token_s *token, const size_t size) {
             type_str = token_type_e_str[type_idx];
         }
 
-        printf("%-*zu | %-*s | %s\n", W_NUM, i, W_TYPE, type_str,
+        printf("%-*d | %-*s | %s\n", W_NUM, i, W_TYPE, type_str,
                (token[i].data.string_val != nullptr) ? token[i].data.string_val : "NULL");
     }
 }
