@@ -27,9 +27,11 @@ Arguments are processed through four isolated stages:
 Download the latest static `musl` archive from [Releases](https://github.com/melihbaha/fops/releases):
 
 ```bash
-curl -LO [https://github.com/melihbaha/fops/releases/latest/download/fops-linux-x86_64.tar.gz](https://github.com/melihbaha/fops/releases/latest/download/fops-linux-x86_64.tar.gz)
-tar -xzf fops-linux-x86_64.tar.gz
-sudo install -m 755 fops /usr/local/bin/fops
+curl -fL https://github.com/melihbaha/fops/releases/latest/download/fops-linux-x86_64.tar.gz -o /tmp/fops-linux-x86_64.tar.gz
+tar -xzf /tmp/fops-linux-x86_64.tar.gz -C /tmp
+sudo install -m 755 /tmp/fops /usr/local/bin/fops
+rm -f /tmp/fops-linux-x86_64.tar.gz /tmp/fops
+fops --version
 ```
 
 ### Build from Source
